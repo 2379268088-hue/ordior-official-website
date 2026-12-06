@@ -1,0 +1,16 @@
+node_modules/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.tmp
+server/data/*.sqlite*
+server/data/inquiries*.json
+server/tests/ordior-test-*/
+.taste-skill/
+coverage/
+*.log

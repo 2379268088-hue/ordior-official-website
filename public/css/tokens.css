@@ -1,0 +1,328 @@
+/* ==========================================================================
+   ORDIOR · 海南临绪元畴智能科技有限公司
+   Museum-Grade Swiss Editorial × Vermilion Warm Linen Design System Tokens
+   ========================================================================== */
+
+:root {
+  /* Architectural Surfaces (Aligned with docs/BRAND_SYSTEM.md) */
+  --bg-linen: #F3EEE4;
+  --bg-paper: #FAF9F6;
+  --bg-edition: #F5F3EE;
+  --bg-ash: #E6E2D9;
+  --bg-ash-deep: #D4CBBC;
+  --bg-ink: #141312;
+  --ink-strong: #111111;
+  --bg-ink-elevated: #191816;
+
+  /* Brand Vermilion (Matte Exhibition Cinnabar) */
+  --vermilion: #C22723;
+  --vermilion-vivid: #CF1F25;
+  --vermilion-signal: #D60F1D;
+  --vermilion-deep: #BC0B17;
+  --vermilion-ink: #B31D1C; /* >= 5.0:1 WCAG AA on #F3EEE4 & #E6E2D9 */
+  --vermilion-tint: rgba(194, 39, 35, 0.08);
+
+  /* Typography & Functional Foregrounds (All WCAG AA >= 4.5:1 verified) */
+  --ink: #141312;
+  --ink-secondary: #4A4640;
+  --ink-muted: #666057;
+  --on-vermilion: #F6F2EA;
+  --on-vermilion-muted: rgba(246, 242, 234, 0.9);
+  --on-ink: #F6F2EA;
+  --on-ink-secondary: #D4CEBF;
+  --on-ink-muted: #B8B0A2;
+
+  /* Semantic Status Colors (High-contrast Swiss editorial signal palette) */
+  --status-ok-bg: #E5EFE9;
+  --status-ok-ink: #174E36;
+  --status-warn-bg: #F6E9D7;
+  --status-warn-ink: #7A4108;
+  --status-alert-bg: #F7E2E1;
+  --status-alert-ink: #961A19;
+
+  /* Swiss Datum Rules & Surgical Hairlines */
+  --rule-datum: #141312;
+  --rule-hairline: #BDB3A3;
+  --rule-subtle: #CFCBC2;
+  --border-control: #787166; /* >= 4.12:1 WCAG 1.4.11 non-text contrast on #F3EEE4 */
+  --cobrand-divider: #8C8375;
+  --rule-on-ink: rgba(246, 242, 234, 0.22);
+  --rule-on-vermilion: rgba(246, 242, 234, 0.38);
+
+  /* Typographic Families (Zero external CDN blocking; native CJK + Swiss stack) */
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "Hiragino Mincho ProN", "STSong", Georgia, serif;
+  --font-sans: "Inter", "Helvetica Neue", "HarmonyOS Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-num: "DIN Alternate", "JetBrains Mono", "Avenir Next", "Helvetica Neue", monospace;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+
+  /* Typographic Scale */
+  --text-xs: 0.75rem;      /* 12px - strictly tabular tags/codes */
+  --text-sm: 0.875rem;     /* 14px - metadata, captions, controls */
+  --text-base: 1rem;       /* 16px - minimum body floor */
+  --text-md: 1.125rem;     /* 18px - editorial lead */
+  --text-lg: 1.375rem;     /* 22px - subheadings */
+  --text-xl: 1.75rem;      /* 28px - card/module titles */
+  --text-2xl: clamp(1.85rem, 2.6vw, 2.6rem);
+  --text-hero: clamp(2.45rem, 4.4vw, 4.15rem);
+  --text-stat: clamp(2.5rem, 4vw, 3.75rem);
+
+  /* Layout & 4px Base Rhythm */
+  --wrap-max: 1360px;
+  --gutter: clamp(20px, 3.2vw, 40px);
+  --nav-height: 76px;
+  --chamfer-size: 44px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+
+  /* Motion */
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-standard: cubic-bezier(0.25, 1, 0.5, 1);
+  --dur-fast: 160ms;
+  --dur-med: 280ms;
+  --dur-enter: 520ms;
+}
+
+/* ==========================================================================
+   Reset & Browser Surface Craft (craft-floor.md)
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--nav-height) + 20px);
+  background-color: var(--bg-linen);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scrollbar-color: var(--ink-muted) var(--bg-ash);
+  scrollbar-width: thin;
+}
+
+body {
+  min-height: 100dvh;
+  background-color: var(--bg-linen);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.65;
+  font-feature-settings: "kern" 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+  caret-color: var(--vermilion);
+}
+
+::selection {
+  background-color: var(--vermilion);
+  color: var(--on-vermilion);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-ash);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ink-muted);
+  border: 2px solid var(--bg-ash);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink);
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+img {
+  height: auto;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: none;
+  touch-action: manipulation;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  touch-action: manipulation;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+/* Tabular Figures for All Index Codes, Telemetry, Metrics & Timestamps */
+.tabular,
+time,
+data,
+.idx-code,
+.metric-val {
+  font-variant-numeric: tabular-nums;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Balanced Headings & Pretty Body Copy (typeset.md) */
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
+
+p,
+li,
+dd {
+  text-wrap: pretty;
+}
+
+/* Accessible Keyboard Focus Ring (Never obscured, >=3:1 contrast on all grounds) */
+:focus-visible {
+  outline: 2px solid var(--vermilion);
+  outline-offset: 3px;
+}
+
+.vermilion-manifesto :focus-visible,
+.workshop-banner :focus-visible,
+.colophon-footer :focus-visible {
+  outline-color: var(--on-vermilion);
+}
+
+.btn-vermilion:focus-visible,
+.inquiry-tab[aria-selected="true"]:focus-visible,
+.wb-chip[aria-pressed="true"]:focus-visible,
+.wb-chip[aria-selected="true"]:focus-visible {
+  outline-color: var(--ink);
+}
+
+/* Skip Link for Keyboard & Screen Reader Users */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: var(--gutter);
+  z-index: 1000;
+  padding: 12px 20px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  border: 2px solid var(--vermilion);
+  transform: translateY(-160%);
+  transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* Visually Hidden Utility (Screen Reader Accessible) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Honeypot Field Hidden Safely Without Inline Styles */
+.hp-field {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Load Entrance Choreography (Already-visible floor per craft-floor.md) */
+@keyframes swissEnter {
+  from {
+    opacity: 0.96;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-enter] {
+  animation: swissEnter 320ms var(--ease-out-expo) both;
+}
+
+[data-enter="2"] {
+  animation-delay: 40ms;
+}
+
+[data-enter="3"] {
+  animation-delay: 80ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after,
+  [data-enter] {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

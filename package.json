@@ -1,0 +1,14 @@
+{
+  "name": "ordior-official-website",
+  "version": "1.0.0",
+  "private": true,
+  "description": "海南临绪元畴智能科技有限公司 (ORDIOR) 官方网站全栈服务",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server/src/index.mjs",
+    "test": "node --test server/tests/*.test.mjs"
+  }
+}

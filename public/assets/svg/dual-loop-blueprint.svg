@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 360" role="img" aria-label="临绪元畴产教融合双模式正交系统架构图">
+  <rect width="760" height="360" fill="#FAF9F6" />
+
+  <!-- Subtle Swiss Blueprint Frame -->
+  <rect x="16" y="16" width="728" height="328" fill="none" stroke="#BDB3A3" stroke-width="1" />
+  <line x1="380" y1="16" x2="380" y2="344" stroke="#E6E2D9" stroke-width="1" />
+
+  <!-- Top Demand Node (Paper White + 2px Ink + 6px Top Crown) -->
+  <rect x="200" y="32" width="360" height="60" fill="#FAF9F6" stroke="#111111" stroke-width="2" />
+  <rect x="200" y="32" width="360" height="6" fill="#111111" />
+  <text x="380" y="61" text-anchor="middle" font-family="HarmonyOS Sans SC, Inter, Helvetica Neue, PingFang SC, sans-serif" font-size="14" font-weight="700" fill="#111111">黎安国际教育创新试验区真实业务场景</text>
+  <text x="380" y="80" text-anchor="middle" font-family="HarmonyOS Sans SC, Inter, Helvetica Neue, PingFang SC, sans-serif" font-size="11.5" fill="#4A4640">综合服务小程序 · 智慧摆渡车 · 气膜体育馆排期核销</text>
+
+  <!-- Orthogonal Connector Down -->
+  <line x1="380" y1="92" x2="380" y2="128" stroke="#111111" stroke-width="2" />
+  <polygon points="374,122 386,122 380,131" fill="#111111" />
+
+  <!-- Central Vermilion Hub (Exact x=380 centering + 60° Deep Facet) -->
+  <rect x="140" y="132" width="480" height="78" fill="#C22723" />
+  <polygon points="584,132 620,132 620,194" fill="#BC0B17" />
+  <text x="380" y="164" text-anchor="middle" font-family="HarmonyOS Sans SC, Inter, Helvetica Neue, PingFang SC, sans-serif" font-size="15.5" font-weight="700" fill="#F6F2EA">ORDIOR 临绪元畴 × 海南黎安数字科技 · 鸿蒙双创工坊</text>
+  <text x="380" y="189" text-anchor="middle" font-family="HarmonyOS Sans SC, Inter, Helvetica Neue, PingFang SC, sans-serif" font-size="12" fill="#F6F2EA">8 名核心研发骨干 + 20–30 人跨校 985/211 实训梯队 · 导师代码审核与交付签收</text>
+
+  <!-- Orthogonal Split Branches -->
+  <polyline points="380,210 380,228 205,228 205,252" fill="none" stroke="#111111" stroke-width="2" />
+  <polygon points="199,246 211,246 205,255" fill="#111111" />
+
+  <polyline points="380,210 380,228 555,228 555,252" fill="none" stroke="#111111" stroke-width="2" />
+  <polygon points="549,246 561,246 555,255" fill="#111111" />
+
+  <!-- Output 01: Technical Value (Solid Ink + Vermilion Square) -->
+  <rect x="42" y="256" width="326" height="72" fill="#111111" />
+  <rect x="60" y="274" width="10" height="10" fill="#D60F1D" />
+  <text x="80" y="284" font-family="HarmonyOS Sans SC, Inter, Helvetica Neue, PingFang SC, sans-serif" font-size="14.5" font-weight="700" fill="#F6F2EA">01 · 技术价值落地（场景交付）</text>
+  <text x="60" y="308" font-family="HarmonyOS Sans SC, Inter, Helvetica Neue, PingFang SC, sans-serif" font-size="11.5" fill="#D4CEBF">可复核数字化系统 · 驻场敏捷响应 · 首 90 天规范移交</text>
+
+  <!-- Output 02: Educational Value (Paper White + 2px Ink + Ink Square) -->
+  <rect x="392" y="256" width="326" height="72" fill="#FAF9F6" stroke="#111111" stroke-width="2" />
+  <rect x="410" y="274" width="10" height="10" fill="#111111" />
+  <text x="430" y="284" font-family="HarmonyOS Sans SC, Inter, Helvetica Neue, PingFang SC, sans-serif" font-size="14.5" font-weight="700" fill="#111111">02 · 教育价值沉淀（人才实训）</text>
+  <text x="410" y="308" font-family="HarmonyOS Sans SC, Inter, Helvetica Neue, PingFang SC, sans-serif" font-size="11.5" fill="#4A4640">真实工单带教 · 主备双人无损轮换 · 本土科创人才留存</text>
+
+  <!-- Rectilinear Return Loop -->
+  <polyline points="42,292 28,292 28,62 198,62" fill="none" stroke="#B31D1C" stroke-width="1.5" />
+  <polygon points="192,57 192,67 200,62" fill="#B31D1C" />
+
+  <polyline points="718,292 732,292 732,62 562,62" fill="none" stroke="#666057" stroke-width="1.5" />
+  <polygon points="568,57 568,67 560,62" fill="#666057" />
+</svg>

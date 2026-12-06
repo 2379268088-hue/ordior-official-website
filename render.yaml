@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: ordior-official-website
+    runtime: node
+    region: singapore
+    buildCommand: node --test server/tests/api.test.mjs
+    startCommand: node server/src/index.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.22.3"
+      - key: NODE_ENV
+        value: "production"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: ADMIN_TOKEN
+        generateValue: true
+    # 如在付费实例上需要跨部署长期持久化 SQLite 数据，可取消下方注释并设置 DATA_DIR=/var/data：
+    # disk:
+    #   name: ordior-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

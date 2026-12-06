@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="ORDIOR 临绪元畴">
+  <rect width="96" height="96" fill="#F4EFE6" />
+  <g fill="#141312">
+    <polygon points="48,62 48,84 17,66 17,44 23,47.5 23,62.5 42,73.5 42,58.5" />
+    <polygon points="36,41 17,30 48,12 67,23 61,26.5 48,19 26,31.7 39,39.2" />
+    <polygon points="60,41 79,30 79,66 60,77 60,70 73,62.5 73,37 60,44.5" />
+  </g>
+  <g fill="#C42322">
+    <polygon points="48,47 58,41.2 48,35.4 38,41.2" />
+    <polygon points="46.8,49 36.8,43.2 36.8,54.8 46.8,60.6" />
+    <polygon points="49.2,49 59.2,43.2 59.2,54.8 49.2,60.6" />
+  </g>
+</svg>
