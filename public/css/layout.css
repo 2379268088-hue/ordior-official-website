@@ -164,11 +164,13 @@
 }
 
 .nav-link:hover,
+.nav-link[aria-current="page"],
 .nav-link[aria-current="true"] {
   color: var(--ink);
 }
 
 .nav-link:hover::after,
+.nav-link[aria-current="page"]::after,
 .nav-link[aria-current="true"]::after {
   opacity: 1;
   transform: scaleX(1);
@@ -257,6 +259,12 @@
   font-weight: 600;
   text-decoration: none;
   color: var(--ink);
+}
+
+.mobile-nav-link[aria-current="page"],
+.mobile-nav-link[aria-current="true"] {
+  color: var(--vermilion-ink);
+  font-weight: 700;
 }
 
 .mobile-drawer-cta {
@@ -753,9 +761,15 @@
    6. Responsive Breakpoints (1024px, 768px, 390px)
    ========================================================================== */
 
-@media (max-width: 1120px) {
+@media (max-width: 1240px) {
   .cobrand-text-meta {
     display: none;
+  }
+}
+
+@media (max-width: 1120px) {
+  .nav-link {
+    padding-inline: 9px;
   }
 
   .hero-section {

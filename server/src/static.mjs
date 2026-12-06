@@ -13,6 +13,7 @@ const mime = {
   ttf: 'font/ttf', otf: 'font/otf', txt: 'text/plain', xml: 'application/xml',
 };
 const textTypes = new Set(['html', 'css', 'js', 'mjs', 'json', 'map', 'webmanifest', 'svg', 'txt', 'xml']);
+const htmlMediaRanges = new Set(['text/html', 'application/xhtml+xml', 'text/*', '*/*']);
 const missing = () => apiError(404, 'NOT_FOUND', '请求的静态资源不存在');
 const invalid = () => apiError(400, 'BAD_REQUEST', '资源路径无效');
 const absent = error => error.code === 'ENOENT' || error.code === 'ENOTDIR';
@@ -47,6 +48,11 @@ function acceptsGzip(header = '') {
   });
 }
 
+function acceptsHtml(header = '') {
+  if (!header.trim()) return true;
+  return header.split(',').some(entry => htmlMediaRanges.has(entry.split(';', 1)[0].trim().toLowerCase()));
+}
+
 export function createStaticHandler(options = {}) {
   const publicDir = options.publicDir ?? fileURLToPath(new URL('../../public', import.meta.url));
   return async function serve(req, res) {
@@ -67,9 +73,9 @@ export function createStaticHandler(options = {}) {
     try { root = await fs.realpath(publicDir); }
     catch (error) { if (absent(error)) throw missing(); throw error; }
     let filename = await resolveFile(root, path.resolve(root, '.' + pathname));
-    const accept = req.headers.accept;
-    if (!filename && !path.extname(pathname) && (!accept || accept.includes('text/html') || accept.includes('*/*'))) {
+    if (!filename && !path.extname(pathname.replace(/\/+$/, '')) && acceptsHtml(req.headers.accept)) {
       filename = await resolveFile(root, path.join(root, 'index.html'));
+      if (filename) vary(res, 'Accept');
     }
     if (!filename) throw missing();
 

@@ -91,17 +91,26 @@ export function initInquiryForm({ onSubmitted } = {}) {
 
   let touched = new Set();
 
-  function setTab(type, moveFocus = false) {
-    const cfg = TAB_CONFIGS[type] || TAB_CONFIGS.government_enterprise;
-    typeInput.value = type;
+  function setTab(type, moveFocus = false, syncUrl = false) {
+    const validType = Object.hasOwn(TAB_CONFIGS, type) ? type : "government_enterprise";
+    const cfg = TAB_CONFIGS[validType];
+    typeInput.value = validType;
 
     for (const tab of tabs) {
-      const selected = tab.dataset.inquiryType === type;
+      const selected = tab.dataset.inquiryType === validType;
       tab.setAttribute("aria-selected", String(selected));
       tab.tabIndex = selected ? 0 : -1;
       if (selected) {
         form.setAttribute("aria-labelledby", tab.id);
         if (moveFocus) tab.focus();
+      }
+    }
+
+    if (syncUrl && window.location.pathname.replace(/\/+$/, "") === "/contact") {
+      const nextUrl =
+        validType === "government_enterprise" ? "/contact" : `/contact?tab=${validType}`;
+      if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+        window.history.replaceState({ route: "/contact" }, "", nextUrl);
       }
     }
 
@@ -216,7 +225,7 @@ export function initInquiryForm({ onSubmitted } = {}) {
 
   tabs.forEach((tab, idx) => {
     tab.tabIndex = idx === 0 ? 0 : -1;
-    tab.addEventListener("click", () => setTab(tab.dataset.inquiryType, false));
+    tab.addEventListener("click", () => setTab(tab.dataset.inquiryType, false, true));
     tab.addEventListener("keydown", (e) => {
       if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
       e.preventDefault();
@@ -225,7 +234,7 @@ export function initInquiryForm({ onSubmitted } = {}) {
       if (e.key === "ArrowLeft") next = (idx - 1 + tabs.length) % tabs.length;
       if (e.key === "Home") next = 0;
       if (e.key === "End") next = tabs.length - 1;
-      setTab(tabs[next].dataset.inquiryType, true);
+      setTab(tabs[next].dataset.inquiryType, true, true);
     });
   });
 
@@ -318,5 +327,13 @@ export function initInquiryForm({ onSubmitted } = {}) {
     });
   }
 
-  setTab("government_enterprise", false);
+  setTab("government_enterprise", false, false);
+
+  return {
+    selectTab(type) {
+      if (Object.hasOwn(TAB_CONFIGS, type)) {
+        setTab(type, false, false);
+      }
+    }
+  };
 }

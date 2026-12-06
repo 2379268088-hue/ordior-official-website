@@ -54,6 +54,20 @@ function failure(response, status, code) {
   return response.json().error;
 }
 
+function assertSecurityHeaders({ headers }, context) {
+  assert.equal(headers['x-content-type-options'], 'nosniff', context);
+  assert.equal(headers['x-frame-options'], 'DENY', context);
+  assert.equal(headers['referrer-policy'], 'strict-origin-when-cross-origin', context);
+  assert.equal(headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()', context);
+  assert.equal(headers['cross-origin-opener-policy'], 'same-origin', context);
+  assert.equal(headers['cross-origin-resource-policy'], 'same-origin', context);
+  const csp = headers['content-security-policy'];
+  assert.match(csp, /style-src 'self'; font-src 'self';/, context);
+  assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|googleapis/, context);
+  assert.match(csp, /script-src 'self';/, context);
+  assert.match(csp, /frame-ancestors 'none'/, context);
+}
+
 test('health identifies the running service and supports HEAD', async t => {
   const { app } = await fixture(t);
   const res = await get(app, '/api/health');
@@ -82,19 +96,10 @@ test('overview has the specified institutional identity, pillars and security he
   assert.equal(overview.strategicPartner, '海南黎安数字科技发展有限公司 · 鸿蒙双创工坊');
   assert.deepEqual(overview.stats.map(s => s.value), ['20–30', '985·211', '397', '3']);
   assert.deepEqual(overview.pillars.map(p => p.indexCode), ['01', '02', '03']);
-  assert.equal(res.headers['x-content-type-options'], 'nosniff');
-  assert.equal(res.headers['x-frame-options'], 'DENY');
-  assert.equal(res.headers['referrer-policy'], 'strict-origin-when-cross-origin');
-  assert.equal(res.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
-  assert.equal(res.headers['cross-origin-opener-policy'], 'same-origin');
-  assert.equal(res.headers['cross-origin-resource-policy'], 'same-origin');
+  assertSecurityHeaders(res);
   assert.equal(res.headers['strict-transport-security'], undefined);
   const secure = await get(app, '/api/overview', { 'X-Forwarded-Proto': 'HTTPS, http' });
   assert.equal(secure.headers['strict-transport-security'], 'max-age=31536000');
-  assert.match(res.headers['content-security-policy'], /style-src 'self'; font-src 'self';/);
-  assert.doesNotMatch(res.headers['content-security-policy'], /unsafe-inline|googleapis/);
-  assert.match(res.headers['content-security-policy'], /script-src 'self';/);
-  assert.match(res.headers['content-security-policy'], /frame-ancestors 'none'/);
 });
 
 test('HEAD returns GET metadata without a body on every read route', async t => {
@@ -432,6 +437,47 @@ test('static MIME types, directory index and HTML-only SPA fallback', async t =>
   failure(await get(app, '/api/unknown', { Accept: 'text/html' }), 404, 'NOT_FOUND');
   failure(await app.dispatch({ method: 'POST', url: '/asset.css' }), 405, 'METHOD_NOT_ALLOWED');
 });
+
+for (const method of ['GET', 'HEAD']) {
+  test(`${method} serves the SPA index on dedicated page routes`, async t => {
+    const { app, publicDir } = await fixture(t);
+    const index = '<!doctype html><title>SPA entry</title>';
+    await fs.writeFile(path.join(publicDir, 'index.html'), index);
+    const pages = ['/dual-mode', '/systems', '/workshop', '/research', '/contact'];
+    const urls = ['/', ...pages.flatMap(page => [page, page + '/']),
+      '/contact?tab=student_join', '/contact/?tab=university_coop'];
+    for (const headers of [{}, { Accept: 'text/html' }, { Accept: '*/*' }, { Accept: '' },
+      { Accept: 'application/json, TEXT/HTML' }, { Accept: 'Application/XHTML+XML' }, { Accept: 'TEXT/*' }]) {
+      for (const url of urls) {
+        const context = `${method} ${url} Accept=${JSON.stringify(headers.Accept)}`;
+        const res = await app.dispatch({ method, url, headers });
+        assert.equal(res.statusCode, 200, context);
+        assert.equal(res.headers['content-type'], 'text/html; charset=utf-8', context);
+        assert.equal(Number(res.headers['content-length']), Buffer.byteLength(index), context);
+        assert.equal(res.text, method === 'HEAD' ? '' : index, context);
+        assertSecurityHeaders(res, context);
+        if (url !== '/') assert.match(res.headers.vary, /(?:^|,\s*)Accept(?:,|$)/i, context);
+      }
+    }
+  });
+
+  test(`${method} keeps JSON-only SPA requests, unknown APIs and missing assets at 404`, async t => {
+    const { app, publicDir } = await fixture(t);
+    await fs.writeFile(path.join(publicDir, 'index.html'), '<main>SPA</main>');
+    for (const [url, headers] of [
+      ['/systems/', { Accept: 'application/json' }],
+      ['/api/unknown', { Accept: 'text/html' }],
+      ['/css/missing.css', { Accept: '*/*' }],
+      ['/css/missing.css/', { Accept: '*/*' }],
+    ]) {
+      const res = await app.dispatch({ method, url, headers });
+      assert.equal(res.statusCode, 404, url);
+      assert.equal(res.headers['content-type'], 'application/json; charset=utf-8', url);
+      if (method === 'HEAD') assert.equal(res.rawBody.length, 0, url);
+      else failure(res, 404, 'NOT_FOUND');
+    }
+  });
+}
 
 test('static gzip, variant-specific ETags, conditional GET and HEAD', async t => {
   const { app, publicDir } = await fixture(t, { allowedOrigins: ['https://one.example'] });

@@ -287,6 +287,11 @@ dd {
   pointer-events: none;
 }
 
+/* Route View Visibility Gate */
+[data-route-view][hidden] {
+  display: none !important;
+}
+
 /* Load Entrance Choreography (Already-visible floor per craft-floor.md) */
 @keyframes swissEnter {
   from {

@@ -544,6 +544,11 @@ export function initWorkbench(initialProjects) {
         projects = [...nextProjects];
         renderSpecSheet(findProject(activeSlug));
       }
+    },
+    selectProject(slug) {
+      if (slug && projects.some((p) => p.slug === slug)) {
+        selectProject(slug, false);
+      }
     }
   };
 }

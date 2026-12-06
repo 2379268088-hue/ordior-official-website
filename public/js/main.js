@@ -1,5 +1,5 @@
 // ==========================================================================
-// ORDIOR · Main Application Entrypoint (Zero-Build Native ES2025 Module)
+// ORDIOR · Main Application Entrypoint (6-Route Multi-Page ES2025 Module)
 // ==========================================================================
 
 import { fetchApi } from "./api.js";
@@ -12,13 +12,14 @@ import {
 import { buildTypesetFragment, setTypesetText } from "./typeset.js";
 import { initWorkbench } from "./workbench.js";
 import { initInquiryForm } from "./inquiry-form.js";
+import { initRouter } from "./router.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 function initMobileMenu() {
   const toggle = document.getElementById("menu-toggle");
   const drawer = document.getElementById("mobile-drawer");
-  if (!toggle || !drawer) return;
+  if (!toggle || !drawer) return { close: () => {} };
 
   function setOpen(open) {
     toggle.setAttribute("aria-expanded", String(open));
@@ -46,64 +47,10 @@ function initMobileMenu() {
   desktopMq?.addEventListener?.("change", (ev) => {
     if (ev.matches) setOpen(false);
   });
-}
 
-function initActiveSectionObserver() {
-  const navLinks = Array.from(document.querySelectorAll(".primary-nav .nav-link"));
-  if (!navLinks.length || !("IntersectionObserver" in window)) return;
-
-  const sections = navLinks
-    .map((link) => document.querySelector(link.getAttribute("href")))
-    .filter(Boolean);
-  if (!sections.length) return;
-
-  const activeRatios = new Map();
-  const clearAll = () => navLinks.forEach((l) => l.removeAttribute("aria-current"));
-
-  const syncNav = () => {
-    if (window.scrollY < sections[0].offsetTop - 160) {
-      clearAll();
-      return;
-    }
-    let bestId = null;
-    let bestRatio = 0;
-    for (const [id, ratio] of activeRatios.entries()) {
-      if (ratio > bestRatio) {
-        bestRatio = ratio;
-        bestId = id;
-      }
-    }
-    if (!bestId) {
-      clearAll();
-      return;
-    }
-    for (const link of navLinks) {
-      if (link.getAttribute("href") === `#${bestId}`) {
-        link.setAttribute("aria-current", "true");
-      } else {
-        link.removeAttribute("aria-current");
-      }
-    }
+  return {
+    close: () => setOpen(false)
   };
-
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const en of entries) {
-        activeRatios.set(en.target.id, en.isIntersecting ? en.intersectionRatio : 0);
-      }
-      syncNav();
-    },
-    { rootMargin: "-20% 0px -60% 0px", threshold: [0, 0.15, 0.35, 0.6] }
-  );
-
-  for (const sec of sections) observer.observe(sec);
-  window.addEventListener(
-    "scroll",
-    () => {
-      if (window.scrollY < sections[0].offsetTop - 160) clearAll();
-    },
-    { passive: true }
-  );
 }
 
 function initLoopStageTabs() {
@@ -206,9 +153,8 @@ function initSurveyLedger(initialSurvey) {
       )
       .sort((a, b) => Number(b.percentage) - Number(a.percentage));
 
-    const maxRows = activeSet === "airdome" ? 4 : 4;
     const listToShow =
-      filtered.length > 0 ? filtered.slice(0, maxRows) : FALLBACK_SURVEY.keyFindings.slice(0, 4);
+      filtered.length > 0 ? filtered.slice(0, 4) : FALLBACK_SURVEY.keyFindings.slice(0, 4);
 
     if (titleEl && badgeEl) {
       if (activeSet === "airdome") {
@@ -283,7 +229,6 @@ function initSurveyLedger(initialSurvey) {
   return {
     updateSurvey(nextSurvey) {
       if (nextSurvey && Array.isArray(nextSurvey.keyFindings)) {
-        // Deduplicated fallback guard if older snapshot lacks the 2 supplementary n=224 rows
         const extraAirdome = FALLBACK_SURVEY.keyFindings.filter(
           (fb) =>
             fb.denominator === 224 &&
@@ -377,15 +322,33 @@ async function hydrateFromBackend(workbenchCtrl, surveyCtrl) {
 }
 
 function bootstrap() {
-  initMobileMenu();
-  initActiveSectionObserver();
+  const mobileMenu = initMobileMenu();
   initLoopStageTabs();
 
   const workbenchCtrl = initWorkbench(FALLBACK_PROJECTS);
   const surveyCtrl = initSurveyLedger(FALLBACK_SURVEY);
-  initInquiryForm({
+  const inquiryCtrl = initInquiryForm({
     onSubmitted: () => {
       refreshInquirySummary();
+    }
+  });
+
+  initRouter({
+    closeMobileMenu: mobileMenu.close,
+    onRouteChange({ route, searchParams }) {
+      if (route === "/contact") {
+        const tab = searchParams.get("tab");
+        if (tab) {
+          inquiryCtrl?.selectTab(tab);
+        } else {
+          inquiryCtrl?.selectTab("government_enterprise");
+        }
+      } else if (route === "/systems") {
+        const proj = searchParams.get("project");
+        if (proj) {
+          workbenchCtrl?.selectProject(proj);
+        }
+      }
     }
   });
 
