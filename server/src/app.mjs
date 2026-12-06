@@ -1,6 +1,6 @@
 import { Readable, Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
-import { createStore } from './store.mjs';
+import { createStore, inquiryTypes } from './store.mjs';
 import { createStaticHandler } from './static.mjs';
 import { apiError, applySecurityHeaders, handleCors, getClientIp, createRateLimiter,
   readJsonBody, validateAndSanitizeInquiry, verifyAdminAuth } from './security.mjs';
@@ -38,16 +38,26 @@ export async function createApp(options = {}) {
   const notFound = () => apiError(404, 'NOT_FOUND', '请求的接口或项目不存在');
 
   async function handler(req, res) {
+    let logRoute = 'static';
     try {
       applySecurityHeaders(req, res, options);
-      if (handleCors(req, res, options)) return;
+      handleCors(req, res, options);
       const [pathname, query] = req.url.split(/\?(.*)/s);
       if (pathname !== '/api' && !pathname.startsWith('/api/')) return await serve(req, res);
       const params = new URLSearchParams(query);
       const route = /^\/api\/projects\/[^/]+$/.test(pathname) ? '/api/projects/:slug' : pathname;
       const methods = routeMethods.get(route);
+      logRoute = methods ? route : '/api';
       res.setHeader('Cache-Control', 'no-store');
       if (!methods) throw notFound();
+      if (req.method === 'OPTIONS') {
+        const allow = [...methods, 'OPTIONS'].join(', ');
+        res.setHeader('Allow', allow);
+        if (res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Methods', allow);
+        res.statusCode = 204;
+        res.end();
+        return;
+      }
       if (!methods.includes(req.method)) {
         res.setHeader('Allow', [...methods, 'OPTIONS'].join(', '));
         throw apiError(405, 'METHOD_NOT_ALLOWED', '此接口不支持该请求方法');
@@ -99,22 +109,24 @@ export async function createApp(options = {}) {
             }
             throw apiError(auth.statusCode, auth.code, auth.message);
           }
+          const inquiryType = params.get('inquiryType') ?? '';
+          if (inquiryType && !inquiryTypes.includes(inquiryType)) throw apiError(400, 'VALIDATION_ERROR', '请选择有效的洽谈类型');
           return ok(await store.listAdminInquiries({ limit: pageNumber(params, 'limit', 50, 200),
-            offset: pageNumber(params, 'offset', 0), inquiryType: params.get('inquiryType') ?? '' }));
+            offset: pageNumber(params, 'offset', 0), inquiryType }));
         }
       }
     } catch (error) {
       if ((error?.code === 'ERR_STREAM_PREMATURE_CLOSE' || error?.code === 'ECONNRESET')
           && (res.destroyed || res.writableEnded || req.socket?.destroyed)) return;
       if (res.headersSent || res.destroyed) { res.destroy(); return; }
-      if ([413, 415, 429].includes(error?.statusCode)) res.setHeader('Connection', 'close');
+      res.setHeader('Cache-Control', 'no-store');
+      if ([413, 415, 429].includes(error?.statusCode) || error?.code === 'INVALID_CONTENT_LENGTH') res.setHeader('Connection', 'close');
       if (error?.statusCode >= 400 && error.statusCode < 500 || error?.code === 'ADMIN_AUTH_UNCONFIGURED') {
         return send(req, res, error.statusCode, { ok: false, error: { code: error.code, message: error.message } });
       }
       (options.onError ?? console.error)(JSON.stringify({
         level: 'error', timestamp: new Date().toISOString(), method: req.method,
-        pathname: String(req.url ?? '').split('?')[0],
-        code: error?.code || 'INTERNAL_ERROR', message: error?.message || 'Unexpected error',
+        route: logRoute, code: error?.code === 'INVALID_ARCHIVE' ? 'INVALID_ARCHIVE' : 'INTERNAL_ERROR',
       }));
       return send(req, res, 500, { ok: false, error: { code: 'INTERNAL_ERROR', message: '服务器内部错误' } });
     }

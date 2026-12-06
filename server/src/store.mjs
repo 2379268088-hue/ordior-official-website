@@ -92,9 +92,16 @@ function sqliteStore(DatabaseSync, filename) {
     listAdminInquiries({ limit = 50, offset = 0, inquiryType = '' } = {}) {
       const where = inquiryType ? ' WHERE inquiryType=?' : '';
       const params = inquiryType ? [inquiryType] : [];
-      const { total } = db.prepare('SELECT count(*) AS total FROM inquiries' + where).get(...params);
-      const items = db.prepare('SELECT * FROM inquiries' + where + ' ORDER BY createdAt DESC, rowid DESC LIMIT ? OFFSET ?').all(...params, limit, offset);
-      return { total, items };
+      db.exec('BEGIN');
+      try {
+        const { total } = db.prepare('SELECT count(*) AS total FROM inquiries' + where).get(...params);
+        const items = db.prepare('SELECT * FROM inquiries' + where + ' ORDER BY createdAt DESC, rowid DESC LIMIT ? OFFSET ?').all(...params, limit, offset);
+        db.exec('COMMIT');
+        return { total, items };
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
     },
     close() {
       if (!open) return;
@@ -105,18 +112,29 @@ function sqliteStore(DatabaseSync, filename) {
 }
 
 async function readArchive(filename) {
-  let text;
+  let bytes;
   try {
-    text = await fs.readFile(filename, 'utf8');
+    bytes = await fs.readFile(filename);
   } catch (error) {
     if (error.code === 'ENOENT') return { version: 1, inquiries: [] };
     throw error;
   }
   let archive;
   // JSON.parse errors can include a fragment of the private archive.
-  try { archive = JSON.parse(text); }
-  catch { throw new Error('Invalid inquiry archive'); }
-  if (archive?.version !== 1 || !Array.isArray(archive.inquiries)) throw new Error('Invalid inquiry archive');
+  const invalid = () => Object.assign(new Error('Invalid inquiry archive'), { code: 'INVALID_ARCHIVE' });
+  try { archive = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+  catch { throw invalid(); }
+  if (archive?.version !== 1 || !Array.isArray(archive.inquiries)) throw invalid();
+  const ids = new Set();
+  const codes = new Set();
+  for (const row of archive.inquiries) {
+    if (!inquiryTypes.includes(row?.inquiryType) ||
+        !['id', 'referenceCode', 'createdAt', 'name', 'contact', 'message'].every(key => typeof row[key] === 'string' && row[key]) ||
+        !Number.isFinite(Date.parse(row.createdAt)) || ids.has(row.id) || codes.has(row.referenceCode) ||
+        !['organization', 'email', 'projectScope'].every(key => row[key] == null || typeof row[key] === 'string')) throw invalid();
+    ids.add(row.id);
+    codes.add(row.referenceCode);
+  }
   return archive;
 }
 
@@ -172,6 +190,11 @@ async function jsonStore(filename) {
   };
 }
 
+async function restrictExistingFile(filename) {
+  try { await fs.chmod(filename, 0o600); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+}
+
 export async function createStore(options = {}) {
   const location = path.resolve(options.dataDir || process.env.DATA_DIR || fileURLToPath(new URL('../data', import.meta.url)));
   const database = /\.(sqlite|db)$/i.test(location) ? location : path.join(location, 'ordior.sqlite');
@@ -184,10 +207,19 @@ export async function createStore(options = {}) {
       if (!['ERR_UNKNOWN_BUILTIN_MODULE', 'ERR_MODULE_NOT_FOUND', 'ERR_DLOPEN_FAILED'].includes(error.code)) throw error;
     }
     if (sqlite) {
-      const store = sqliteStore(sqlite.DatabaseSync, database);
-      await Promise.all([database, database + '-wal', database + '-shm'].map(file => fs.chmod(file, 0o600).catch(() => {})));
-      return store;
+      // SQLite uses the main file's mode when creating journal sidecars.
+      try {
+        const file = await fs.open(database, 'wx', 0o600);
+        await file.close();
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+        await fs.chmod(database, 0o600);
+      }
+      await Promise.all(['-wal', '-shm', '-journal'].map(suffix => restrictExistingFile(database + suffix)));
+      return sqliteStore(sqlite.DatabaseSync, database);
     }
   }
-  return jsonStore(path.join(dir, 'inquiries.json'));
+  const archive = path.join(dir, 'inquiries.json');
+  await restrictExistingFile(archive);
+  return jsonStore(archive);
 }

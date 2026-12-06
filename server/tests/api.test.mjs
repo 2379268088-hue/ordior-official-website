@@ -1,19 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import * as fs from 'node:fs/promises';
+import { statSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
-import { duplexPair } from 'node:stream';
+import { duplexPair, Readable } from 'node:stream';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { createApp } from '../src/app.mjs';
-import { createRateLimiter, getClientIp } from '../src/security.mjs';
+import { createSiteServer } from '../src/index.mjs';
+import { createRateLimiter, getClientIp, readJsonBody, applySecurityHeaders } from '../src/security.mjs';
 
-const token = 'ordior-test-admin-bearer-2026';
+const token = randomUUID();
 const admin = { Authorization: 'Bearer ' + token };
 const sample = { inquiryType: 'student_join', name: '测试同学', contact: 'student@ordior.example', message: '希望了解本学期软件测试岗位的实训安排。' };
 const types = ['government_enterprise', 'university_coop', 'student_join'];
@@ -86,7 +89,7 @@ test('health identifies the running service and supports HEAD', async t => {
 });
 
 test('overview has the specified institutional identity, pillars and security headers', async t => {
-  const { app } = await fixture(t, { production: true });
+  const { app } = await fixture(t, { production: true, trustProxy: 1 });
   const res = await get(app, '/api/overview');
   const overview = data(res);
   assert.equal(overview.companyNameZh, '海南临绪元畴智能科技有限公司');
@@ -98,7 +101,7 @@ test('overview has the specified institutional identity, pillars and security he
   assert.deepEqual(overview.pillars.map(p => p.indexCode), ['01', '02', '03']);
   assertSecurityHeaders(res);
   assert.equal(res.headers['strict-transport-security'], undefined);
-  const secure = await get(app, '/api/overview', { 'X-Forwarded-Proto': 'HTTPS, http' });
+  const secure = await get(app, '/api/overview', { 'X-Forwarded-Proto': 'HTTPS' });
   assert.equal(secure.headers['strict-transport-security'], 'max-age=31536000');
 });
 
@@ -533,7 +536,7 @@ test('unexpected store failures return a generic response', async t => {
   assert.ok(!lines[0].includes(sample.contact) && !lines[0].includes(token) && !lines[0].includes('\n'));
   const { timestamp, ...entry } = JSON.parse(lines[0]);
   assert.equal(new Date(timestamp).toISOString(), timestamp);
-  assert.deepEqual(entry, { level: 'error', method: 'GET', pathname: '/api/overview', code: 'INTERNAL_ERROR', message: 'private diagnostic' });
+  assert.deepEqual(entry, { level: 'error', method: 'GET', route: '/api/overview', code: 'INTERNAL_ERROR' });
 });
 
 
@@ -545,7 +548,7 @@ test('JSON queue recovers after a failed write without losing accepted records',
   const original = await fs.readFile(archive);
   await fs.writeFile(archive, 'invalid fixture');
   failure(await post(app, sample), 500, 'INTERNAL_ERROR');
-  assert.equal(JSON.parse(lines[0]).message, 'Invalid inquiry archive');
+  assert.equal(JSON.parse(lines[0]).code, 'INVALID_ARCHIVE');
   assert.equal(await fs.readFile(archive, 'utf8'), 'invalid fixture');
   await fs.writeFile(archive, original);
   data(await post(app, sample), 201);
@@ -555,7 +558,7 @@ test('JSON queue recovers after a failed write without losing accepted records',
 
 test('HTTP server and client exchange health, receipts and chunked size errors', async t => {
   const { app } = await fixture(t);
-  const server = http.createServer(app.handler);
+  const { server, shutdown } = createSiteServer(app);
   let transport;
   try {
     await once(server.listen(0, '127.0.0.1'), 'listening');
@@ -564,7 +567,7 @@ test('HTTP server and client exchange health, receipts and chunked size errors',
     try { await once(probe, 'connect'); }
     finally { probe.destroy(); }
     transport = { host: '127.0.0.1', port, agent: false };
-    t.after(() => new Promise(resolve => server.close(resolve)));
+    t.after(shutdown);
   } catch (error) {
     if (server.listening) await new Promise(resolve => server.close(resolve));
     if (error.code !== 'EPERM' && error.code !== 'EACCES') throw error;
@@ -598,4 +601,297 @@ test('HTTP server and client exchange health, receipts and chunked size errors',
   const oversized = await request('/api/inquiries', [' '.repeat(32768), ' '.repeat(32769)]);
   assert.equal(oversized.status, 413);
   assert.equal(oversized.json.error.code, 'PAYLOAD_TOO_LARGE');
+});
+
+test('SPA negotiation respects media specificity and varies both successful and missing responses', async t => {
+  const { app, publicDir } = await fixture(t, { allowedOrigins: ['https://one.example'] });
+  const index = '<main>' + '页面'.repeat(180) + '</main>';
+  await fs.writeFile(path.join(publicDir, 'index.html'), index);
+  for (const Accept of ['application/json, text/html;q=0', 'application/json, */*;q=0',
+    'text/html;q=0, text/*;q=1', 'text/*;q=0, */*', 'text/html;q=invalid',
+    'text/html; charset=UTF-8;q=0, text/html', 'application/json;example="x,text/html,x"']) {
+    const res = await get(app, '/systems/', { Accept });
+    failure(res, 404, 'NOT_FOUND');
+    assert.ok(res.headers.vary.split(', ').includes('Accept'));
+    assert.equal(res.headers['cache-control'], 'no-store');
+  }
+  for (const Accept of ['text/html;q=0.1, */*;q=0', 'text/*;q=0.7', 'text/html;charset="utf-8"']) {
+    assert.equal((await get(app, '/research', { Accept })).text, index);
+  }
+  for (const encoding of ['identity', 'gzip']) {
+    const headers = { Accept: 'text/html', 'Accept-Encoding': encoding, Origin: 'https://one.example' };
+    const page = await get(app, '/contact/?tab=student_join', headers);
+    assert.equal(page.statusCode, 200);
+    assert.equal(page.headers['cache-control'], 'public, max-age=0, must-revalidate');
+    assert.deepEqual(new Set(page.headers.vary.split(', ')), new Set(['Origin', 'Accept', 'Accept-Encoding']));
+    for (const method of ['GET', 'HEAD']) {
+      const cached = await app.dispatch({ method, url: '/contact/', headers: { ...headers, 'If-None-Match': page.headers.etag.slice(2) } });
+      assert.equal(cached.statusCode, 304);
+      assert.equal(cached.rawBody.length, 0);
+      assert.equal(cached.headers['content-length'], undefined);
+      for (const key of ['vary', 'etag', 'cache-control', 'content-encoding']) assert.equal(cached.headers[key], page.headers[key]);
+    }
+  }
+});
+
+test('static encoding preferences cover wildcard, identity, small files and HEAD', async t => {
+  const { app, publicDir } = await fixture(t);
+  for (const size of [42, 512]) {
+    const css = 'a'.repeat(size);
+    await fs.writeFile(path.join(publicDir, 'site.css'), css);
+    for (const [value, compressed] of [['gzip;q=0, *;q=1', false], ['gzip;q=0.2, identity;q=1', false],
+      ['*;q=1', size >= 256], ['gzip, identity;q=0', true]]) {
+      const headers = { 'Accept-Encoding': value };
+      const getRes = await get(app, '/site.css', headers);
+      const head = await app.dispatch({ method: 'HEAD', url: '/site.css', headers });
+      assert.equal(getRes.statusCode, 200);
+      assert.deepEqual(head.headers, getRes.headers);
+      assert.equal(head.rawBody.length, 0);
+      assert.equal(getRes.headers['content-encoding'], compressed ? 'gzip' : undefined);
+      assert.equal(getRes.headers['content-length'], compressed ? undefined : String(size));
+      assert.equal(compressed ? gunzipSync(getRes.rawBody).toString() : getRes.text, css);
+    }
+    failure(await get(app, '/site.css', { 'Accept-Encoding': '*;q=0' }), 406, 'NOT_ACCEPTABLE');
+  }
+  await fs.writeFile(path.join(publicDir, 'test.png'), 'image');
+  failure(await get(app, '/test.png', { 'Accept-Encoding': 'gzip, identity;q=0' }), 406, 'NOT_ACCEPTABLE');
+});
+
+test('HTML revalidation observes same-size releases with identical file timestamps', async t => {
+  const { app, publicDir } = await fixture(t);
+  const entry = path.join(publicDir, 'index.html');
+  const timestamp = new Date('2026-01-01T00:00:00Z');
+  await fs.writeFile(entry, '<main>A</main>');
+  await fs.utimes(entry, timestamp, timestamp);
+  const previous = await get(app, '/systems');
+  await fs.writeFile(entry, '<main>B</main>');
+  await fs.utimes(entry, timestamp, timestamp);
+  const next = await get(app, '/systems', { 'If-None-Match': previous.headers.etag });
+  assert.equal(next.statusCode, 200);
+  assert.equal(next.text, '<main>B</main>');
+  assert.notEqual(next.headers.etag, previous.headers.etag);
+});
+
+test('origin-form routing and per-resource OPTIONS agree with GET and POST contracts', async t => {
+  const { app, publicDir } = await fixture(t, { allowedOrigins: ['https://one.example'] });
+  await fs.writeFile(path.join(publicDir, 'index.html'), 'home');
+  for (const url of ['//dual-mode', '///systems', '/%2fsystems', '/api/health/', '/api/projects/one%2ftwo']) {
+    failure(await get(app, url), 404, 'NOT_FOUND');
+  }
+  for (const [url, allow] of [['/api/inquiries', 'POST, OPTIONS'], ['/api/overview', 'GET, HEAD, OPTIONS']]) {
+    const res = await app.dispatch({ method: 'OPTIONS', url, headers: { Origin: 'https://one.example' } });
+    assert.equal(res.statusCode, 204);
+    assert.equal(res.headers.allow, allow);
+    assert.equal(res.headers['access-control-allow-methods'], allow);
+  }
+  failure(await app.dispatch({ method: 'OPTIONS', url: '/api/missing' }), 404, 'NOT_FOUND');
+  const filter = '/api/admin/inquiries?inquiryType=unknown';
+  failure(await get(app, filter), 401, 'UNAUTHORIZED');
+  failure(await get(app, filter, admin), 400, 'VALIDATION_ERROR');
+  assert.deepEqual(data(await get(app, '/api/admin/inquiries?inquiryType=', admin)).items, []);
+});
+
+test('HSTS uses the configured transport hop and IP keys use canonical address text', () => {
+  function hsts(encrypted, proto, trustProxy) {
+    const headers = new Map();
+    applySecurityHeaders({ socket: { encrypted }, headers: { 'x-forwarded-proto': proto } },
+      { setHeader: (k, v) => headers.set(k, v) }, { production: true, trustProxy });
+    return headers.get('Strict-Transport-Security');
+  }
+  assert.equal(hsts(false, 'https', 0), undefined);
+  assert.equal(hsts(true, '', 0), 'max-age=31536000');
+  assert.equal(hsts(false, 'https, http', 1), undefined);
+  assert.equal(hsts(false, 'https, http', 2), 'max-age=31536000');
+  const ip = value => getClientIp({ socket: { remoteAddress: '127.0.0.1' }, headers: { 'x-forwarded-for': value } }, { trustProxy: 1 });
+  assert.equal(ip('2001:0DB8:0:0::1'), '2001:db8::1');
+  assert.equal(ip('::FFFF:c000:0201'), '192.0.2.1');
+  assert.equal(ip('192.0.2.1, '), '127.0.0.1');
+});
+
+test('body reader checks declared byte counts and lossless Unicode across stream chunks', async t => {
+  const { app } = await fixture(t);
+  const bytes = Buffer.from(JSON.stringify(sample));
+  const split = bytes.indexOf(Buffer.from('测')) + 1;
+  const stream = Readable.from([bytes.subarray(0, split), bytes.subarray(split)], { objectMode: false });
+  stream.headers = { 'content-type': 'application/json', 'content-length': String(bytes.length) };
+  assert.deepEqual(await readJsonBody(stream), sample);
+  for (const length of ['abc', '-1', String(bytes.length + 1), String(bytes.length - 1)]) {
+    failure(await post(app, sample, { 'Content-Length': length }), 400, 'INVALID_CONTENT_LENGTH');
+  }
+  const broken = Buffer.from(bytes);
+  broken[split] = 255;
+  failure(await post(app, broken), 400, 'INVALID_JSON');
+  assert.ok(failure(await post(app, { ...sample, name: '同学\ud800' }), 400, 'VALIDATION_ERROR').fields.name);
+  const ignoredKeys = { ...sample, ['__proto__']: { extra: true }, constructor: { unused: true } };
+  data(await post(app, ignoredKeys), 201);
+  const [row] = data(await get(app, '/api/admin/inquiries', admin)).items;
+  assert.equal(Object.hasOwn(row, '__proto__'), false);
+  assert.equal(Object.hasOwn(row, 'constructor'), false);
+  failure(await get(app, '/api/admin/inquiries', { Authorization: 'Bearer\t' + token }), 401, 'UNAUTHORIZED');
+});
+
+for (const forceJsonFallback of [true, false]) {
+  test('receipt ties paginate newest first across reopening, JSON fallback=' + forceJsonFallback, async t => {
+    const { app, open, dataDir } = await fixture(t, { forceJsonFallback });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 0, 1) });
+    const first = data(await post(app, sample), 201);
+    const second = data(await post(app, sample), 201);
+    assert.equal(first.createdAt, second.createdAt);
+    await app.close();
+    const name = path.join(dataDir, forceJsonFallback ? 'inquiries.json' : 'ordior.sqlite');
+    await fs.chmod(name, 0o644);
+    const again = await open();
+    for (const [offset, id] of [[1, first.id], [0, second.id], [1, first.id]]) {
+      const page = data(await get(again, '/api/admin/inquiries?limit=1&offset=' + offset, admin));
+      assert.deepEqual(page.items.map(r => r.id), [id]);
+    }
+    data(await post(again, sample), 201);
+    for (const entry of await fs.readdir(dataDir)) assert.equal((await fs.stat(path.join(dataDir, entry))).mode & 0o777, 0o600);
+  });
+}
+
+test('SQLite count and page share a snapshot during a second connection commit', async t => {
+  const { app, open } = await fixture(t);
+  const writer = await open();
+  app.store.createInquiry(sample);
+  const prepare = DatabaseSync.prototype.prepare;
+  let inserted = false;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function (sql, ...args) {
+    if (sql.startsWith('SELECT * FROM inquiries') && !inserted) {
+      inserted = true;
+      writer.store.createInquiry(sample);
+    }
+    return prepare.call(this, sql, ...args);
+  });
+  const { total, items } = app.store.listAdminInquiries();
+  assert.ok(inserted);
+  assert.equal(total, 1);
+  assert.equal(items.length, total);
+  assert.equal(writer.store.getInquiriesSummary().totalReceived, 2);
+});
+
+test('SQLite has private permissions before WAL initialization in an existing directory', async t => {
+  const { root, open } = await fixture(t);
+  const database = path.join(root, 'legacy.db');
+  await fs.writeFile(database, '');
+  await fs.chmod(database, 0o644);
+  const exec = DatabaseSync.prototype.exec;
+  let checked = false;
+  t.mock.method(DatabaseSync.prototype, 'exec', function (sql) {
+    if (sql.includes('journal_mode=WAL')) {
+      assert.equal(statSync(database).mode & 0o777, 0o600);
+      checked = true;
+    }
+    return exec.call(this, sql);
+  });
+  const legacy = await open({ dataDir: database });
+  data(await post(legacy, sample), 201);
+  assert.ok(checked);
+  for (const suffix of ['', '-wal', '-shm']) assert.equal((await fs.stat(database + suffix)).mode & 0o777, 0o600);
+});
+
+test('the six public History API destinations share the deployed HTML entry', async t => {
+  const { app } = await fixture(t, { publicDir: fileURLToPath(new URL('../../public', import.meta.url)) });
+  const { ROUTE_TITLES } = await import('../../public/js/router.js');
+  const home = await get(app, '/');
+  assert.equal(home.statusCode, 200);
+  assert.equal(Object.keys(ROUTE_TITLES).length, 6);
+  for (const pathname of Object.keys(ROUTE_TITLES)) {
+    assert.ok(home.text.includes('data-route-view="' + pathname + '"'));
+    const page = await get(app, pathname + '?view=page', { Accept: 'text/html' });
+    assert.equal(page.statusCode, 200);
+    assert.equal(page.headers.etag, home.headers.etag);
+    assert.ok(page.rawBody.equals(home.rawBody));
+  }
+});
+
+test('JSON rejects damaged records and duplicate identities without changing the archive', async t => {
+  const { app, dataDir } = await fixture(t, { forceJsonFallback: true, onError() {} });
+  data(await post(app, sample), 201);
+  const filename = path.join(dataDir, 'inquiries.json');
+  const saved = await fs.readFile(filename);
+  const [row] = JSON.parse(saved).inquiries;
+  for (const rows of [[null], [row, row], [{ ...row, createdAt: null }], [{ ...row, contact: {} }]]) {
+    const bytes = Buffer.from(JSON.stringify({ version: 1, inquiries: rows }));
+    await fs.writeFile(filename, bytes);
+    failure(await post(app, sample), 500, 'INTERNAL_ERROR');
+    assert.deepEqual(await fs.readFile(filename), bytes);
+  }
+  await fs.writeFile(filename, saved);
+  data(await post(app, sample), 201);
+  assert.deepEqual(await fs.readdir(dataDir), ['inquiries.json']);
+});
+
+test('seed summaries preserve source qualifications, response windows and survey counts', async t => {
+  const { app } = await fixture(t);
+  const [platform, shuttle, venue] = data(await get(app, '/api/projects'));
+  assert.ok(platform.highlights.some(s => s.includes('24小时内修复或明确计划')));
+  assert.match(shuttle.summary, /2026年10月/);
+  assert.match(venue.summary, /单选题.*224.*160.*71\.43%/);
+  assert.ok(venue.architecture.layers.some(s => s.detail.includes('届满后1分钟内释放')));
+  const findings = data(await get(app, '/api/survey-insights')).keyFindings;
+  assert.deepEqual(findings.map(f => f.count), [163, 160, 243, 137, 128, 113, 220, 160, 120, 104]);
+  assert.ok(findings.at(-1).summary.includes('104人'));
+  const w = data(await get(app, '/api/workshop'));
+  assert.ok(w.outcomes.some(s => s.includes('提前两周申请')));
+});
+
+test('invalid PORT fails before opening the data directory', async t => {
+  const { root } = await fixture(t);
+  const dir = path.join(root, 'unused');
+  const entry = fileURLToPath(new URL('../src/index.mjs', import.meta.url));
+  for (const PORT of ['', '-1', '3e3', '0x50', '65536']) {
+    assert.throws(() => execFileSync(process.execPath, [entry], {
+      env: { ...process.env, PORT, DATA_DIR: dir }, stdio: 'pipe',
+    }), error => error.status === 1 && error.stderr.toString().includes('PORT must be a decimal integer'));
+  }
+  await assert.rejects(fs.stat(dir), { code: 'ENOENT' });
+});
+
+test('shutdown waits for outstanding handlers after response close and closes storage once', async t => {
+  const pending = Promise.withResolvers();
+  let closed = 0;
+  const { server, shutdown } = createSiteServer({
+    handler: () => pending.promise,
+    close() { closed++; },
+  });
+  assert.equal(server.headersTimeout, 20_000);
+  assert.equal(server.requestTimeout, 30_000);
+  assert.equal(server.keepAliveTimeout, 15_000);
+  // Control transport closure independently of asynchronous store work.
+  t.mock.method(server, 'close', callback => queueMicrotask(callback));
+  const req = new http.IncomingMessage(new net.Socket());
+  const res = new http.ServerResponse(req);
+  server.emit('request', req, res);
+  const done = shutdown();
+  assert.equal(done, shutdown());
+  assert.equal(res.getHeader('Connection'), 'close');
+  res.emit('close');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(closed, 0);
+  pending.resolve();
+  await done;
+  assert.equal(closed, 1);
+});
+
+test('a cancelled HTTP submission closes without a receipt or an internal error log', async t => {
+  const lines = [];
+  const { app } = await fixture(t, { onError: line => lines.push(line) });
+  const { server } = createSiteServer(app);
+  const [client, peer] = duplexPair();
+  t.after(() => { client.destroy(); peer.destroy(); });
+  const started = once(server, 'request');
+  server.emit('connection', peer);
+  const req = http.request({ method: 'POST', path: '/api/inquiries',
+    headers: { 'Content-Type': 'application/json' }, createConnection: () => client });
+  req.on('error', () => {}); // The client intentionally cancels the upload.
+  req.write('{');
+  const [incoming] = await started;
+  const closed = new Promise(resolve => incoming.once('close', resolve));
+  req.destroy();
+  peer.destroy();
+  await closed;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(app.store.getInquiriesSummary().totalReceived, 0);
+  assert.deepEqual(lines, []);
 });

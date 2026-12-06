@@ -17,7 +17,8 @@ export function applySecurityHeaders(req, res, options = {}) {
   };
   for (const [key, value] of Object.entries(headers)) res.setHeader(key, value);
   const production = options.production ?? (process.env.NODE_ENV === 'production');
-  const proto = String(req.headers['x-forwarded-proto'] ?? '').split(',', 1)[0].trim().toLowerCase();
+  const hops = trustedProxyHops(options);
+  const proto = hops && String(req.headers['x-forwarded-proto'] ?? '').split(',').at(-hops)?.trim().toLowerCase();
   if (production && (req.socket?.encrypted || proto === 'https')) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   }
@@ -40,14 +41,6 @@ export function handleCors(req, res, options = {}) {
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     res.setHeader('Access-Control-Max-Age', '86400');
   }
-  if (req.method === 'OPTIONS' && /^\/api(?:[/?]|$)/.test(req.url)) {
-    res.setHeader('Allow', methods);
-    res.setHeader('Access-Control-Allow-Methods', methods);
-    res.statusCode = 204;
-    res.end();
-    return true;
-  }
-  return false;
 }
 
 export async function readJsonBody(req, maxBytes = 65536) {
@@ -60,7 +53,10 @@ export async function readJsonBody(req, maxBytes = 65536) {
     req.resume();
     return apiError(413, 'PAYLOAD_TOO_LARGE', '请求体大小不能超过 64KB');
   }
-  if (Number(req.headers['content-length']) > maxBytes) throw tooLarge();
+  const length = req.headers['content-length'];
+  const badLength = () => apiError(400, 'INVALID_CONTENT_LENGTH', '请求体字节数与长度声明无效或不符');
+  if (length !== undefined && !/^\d+$/.test(length)) { req.resume(); throw badLength(); }
+  if (Number(length) > maxBytes) throw tooLarge();
   const chunks = [];
   let size = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
@@ -69,8 +65,9 @@ export async function readJsonBody(req, maxBytes = 65536) {
     if (size > maxBytes) throw tooLarge();
     chunks.push(bytes);
   }
+  if (length !== undefined && size !== Number(length)) throw badLength();
   let payload;
-  try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  try { payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))); }
   catch { throw apiError(400, 'INVALID_JSON', '请求体须为合法的 JSON 对象'); }
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw apiError(400, 'VALIDATION_ERROR', '请求体须为合法的 JSON 对象');
@@ -78,7 +75,16 @@ export async function readJsonBody(req, maxBytes = 65536) {
   return payload;
 }
 
-const normalizeIp = ip => ip.startsWith('::ffff:') && isIP(ip.slice(7)) === 4 ? ip.slice(7) : ip;
+function normalizeIp(ip) {
+  if (isIP(ip) !== 6 || ip.includes('%')) return ip;
+  const canonical = new URL('http://[' + ip + ']').hostname.slice(1, -1);
+  const mapped = /^::ffff:([\da-f]+):([\da-f]+)$/.exec(canonical);
+  if (!mapped) return canonical;
+  return mapped.slice(1).flatMap(word => {
+    const n = parseInt(word, 16);
+    return [n >> 8, n & 255];
+  }).join('.');
+}
 
 function trustedProxyHops(options = {}) {
   const raw = options.trustProxy ?? process.env.TRUSTED_PROXY_HOPS
@@ -92,8 +98,8 @@ export function getClientIp(req, options = {}) {
   const hops = trustedProxyHops(options);
   const forwarded = req.headers['x-forwarded-for'];
   if (!hops || typeof forwarded !== 'string') return socketIp;
-  const candidate = forwarded.split(',').map(ip => ip.trim()).filter(Boolean).at(-hops);
-  return candidate && isIP(candidate) ? normalizeIp(candidate) : socketIp;
+  const candidate = forwarded.split(',').at(-hops)?.trim();
+  return candidate && !candidate.includes('%') && isIP(candidate) ? normalizeIp(candidate) : socketIp;
 }
 
 export function createRateLimiter({ windowMs = 60_000, maxRequests = 15, maxKeys = 10_000 } = {}) {
@@ -132,6 +138,7 @@ export function validateAndSanitizeInquiry(payload) {
     const raw = payload[key];
     if (min === 0 && raw == null) { value[key] = null; return; }
     if (typeof raw !== 'string') { fields[key] = '请填写文本'; return; }
+    if (!raw.isWellFormed()) { fields[key] = '文本包含无效的 Unicode 字符'; return; }
     const clean = sanitize(raw);
     const length = [...clean].length;
     if (length < min || length > max) fields[key] = `请填写 ${min} 至 ${max} 个字符`;
@@ -153,8 +160,8 @@ export function validateAndSanitizeInquiry(payload) {
 export function verifyAdminAuth(req, expectedToken) {
   const token = (expectedToken ?? process.env.ADMIN_TOKEN ?? '').trim();
   if (!token) return { authorized: false, statusCode: 503, code: 'ADMIN_AUTH_UNCONFIGURED', message: '服务端尚未配置管理访问凭证' };
-  const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '');
+  const match = /^Bearer +([^\s]+)$/i.exec(req.headers.authorization ?? '');
   const digest = value => createHash('sha256').update(value).digest();
-  if (match && timingSafeEqual(digest(match[1].trim()), digest(token))) return { authorized: true };
+  if (match && timingSafeEqual(digest(match[1]), digest(token))) return { authorized: true };
   return { authorized: false, statusCode: 401, code: 'UNAUTHORIZED', message: '缺少有效的 Bearer 访问凭证' };
 }
