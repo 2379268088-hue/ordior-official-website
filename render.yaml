@@ -2,6 +2,7 @@ services:
   - type: web
     name: ordior-official-website
     runtime: node
+    plan: free
     region: singapore
     buildCommand: node --test server/tests/api.test.mjs
     startCommand: node server/src/index.mjs
@@ -15,7 +16,7 @@ services:
         value: "1"
       - key: ADMIN_TOKEN
         generateValue: true
-    # 如在付费实例上需要跨部署长期持久化 SQLite 数据，可取消下方注释并设置 DATA_DIR=/var/data：
+    # 如在付费实例上需要跨部署长期持久化 SQLite 数据，可将 plan 改为 starter 并取消下方注释及设置 DATA_DIR=/var/data：
     # disk:
     #   name: ordior-data
     #   mountPath: /var/data
