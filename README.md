@@ -102,7 +102,7 @@ git push -u origin main
    - 构建阶段自动执行 `node --test server/tests/api.test.mjs`，测试全部通过后才会进入发布流程。
    - 启动命令为 `node server/src/index.mjs`，健康检查路径为 `/api/health`。
    - `NODE_VERSION` 固定为 `24.22.3`，`TRUSTED_PROXY_HOPS` 固定为 `"1"`，`ADMIN_TOKEN` 由 Render 自动生成高强度随机密钥（可在控制台 **Environment** 页面查看或轮换）。
-3. 点击 **Apply** 完成首次部署，待状态变为 **Live** 后即可通过 `<service-name>.onrender.com` 访问。
+3. 点击 **Apply** 完成首次部署，待状态变为 **Live** 后即可通过 `https://ordior.onrender.com` 访问。
 4. 如需在实例重启或重新部署之间长期保留线上表单写入的 SQLite 数据，可在付费实例上取消 `render.yaml` 中 `disk` 段落注释（挂载至 `/var/data`），并在环境变量中将 `DATA_DIR` 设为 `/var/data`。
 
 ### 3. 绑定自定义域名 / Custom domain setup
@@ -110,6 +110,6 @@ git push -u origin main
 1. 进入 Render 服务页面的 **Settings** / **Custom Domains**，点击 **Add Custom Domain**。
 2. 输入企业正式域名（例如 `ordior.cn` 或 `www.ordior.cn`），Render 会同时生成根域名与 `www` 子域名的解析指引。
 3. 前往域名注册商（阿里云万网、腾讯云 DNSPod 或 Cloudflare）添加 DNS 记录：
-   - `www` 子域名：添加 `CNAME` 记录，主机记录填 `www`，记录值指向 `<service-name>.onrender.com`（若使用 Cloudflare，首次验证期间建议将代理状态设为 DNS only）。
-   - 根域名（`@`）：若 DNS 服务商支持 `ANAME` 或 `ALIAS` 记录，指向 `<service-name>.onrender.com`；否则按 Render 页面提示添加对应的 `A` 记录 IP。
+   - `www` 子域名：添加 `CNAME` 记录，主机记录填 `www`，记录值指向 `ordior.onrender.com`（若使用 Cloudflare，首次验证期间建议将代理状态设为 DNS only）。
+   - 根域名（`@`）：若 DNS 服务商支持 `ANAME` 或 `ALIAS` 记录，指向 `ordior.onrender.com`；否则按 Render 页面提示添加对应的 `A` 记录 IP。
 4. 返回 Render 点击 **Verify**。DNS 生效后，Render 会自动签发并续期 Let's Encrypt TLS 证书，并将全部 HTTP 请求重定向至 HTTPS。

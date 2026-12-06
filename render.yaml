@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: ordior-official-website
+    name: ordior
     runtime: node
     plan: free
     region: singapore
